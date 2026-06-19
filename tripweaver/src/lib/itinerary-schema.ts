@@ -11,6 +11,7 @@ const stopSchema = z.object({
       { message: "坐标超出中国大陆范围" }
     ),
   visitDuration: z.string().min(1),
+  suggestedTime: z.string().min(1),
   reason: z.string().min(1),
   transportFromPrevious: z.string().min(1),
   tips: z.string().min(1),
@@ -24,6 +25,7 @@ const daySchema = z.object({
 
 const itinerarySchema = z.object({
   city: z.string().min(1),
+  accommodationCoords: z.tuple([z.number(), z.number()]).optional(),
   days: z.array(daySchema).min(1),
   generalAdvice: z.string().min(1),
 });
@@ -31,6 +33,7 @@ const itinerarySchema = z.object({
 export const generateRequestSchema = z.object({
   city: z.string().min(1).max(50),
   days: z.number().int().min(1).max(14),
+  accommodation: z.string().min(1).max(100),
   preferences: z
     .array(z.enum(["美食", "历史", "自然", "购物", "亲子", "夜生活"]))
     .min(1),
@@ -69,8 +72,14 @@ function normalizeStop(s: Record<string, unknown>): Record<string, unknown> {
     if (isNaN(lng) || isNaN(lat)) {
       lng = 120; lat = 30; // fallback
     }
-    // If first value looks like latitude (> 54 or < 18), swap
-    if ((lng > 54 || lng < 18) && lat >= 73 && lat <= 135) {
+    // Detect swap: if value1 in lat range (18-54) AND value2 in lng range (73-135) → likely [lat,lng]
+    const value1IsLat = lng >= 18 && lng <= 54;
+    const value2IsLng = lat >= 73 && lat <= 135;
+    const value1IsLng = lng >= 73 && lng <= 135;
+    const value2IsLat = lat >= 18 && lat <= 54;
+
+    if (value1IsLat && value2IsLng && !(value1IsLng && value2IsLat)) {
+      // First value looks like lat, second like lng → swap
       [lng, lat] = [lat, lng];
     }
     out.coordinates = [lng, lat];
@@ -79,6 +88,11 @@ function normalizeStop(s: Record<string, unknown>): Record<string, unknown> {
   // Fix visitDuration: number → string
   if (typeof out.visitDuration === "number") {
     out.visitDuration = `${out.visitDuration}小时`;
+  }
+
+  // Fix suggestedTime: add default if missing
+  if (!out.suggestedTime || typeof out.suggestedTime !== "string") {
+    out.suggestedTime = "根据行程灵活安排";
   }
 
   // Ensure string fields
@@ -137,6 +151,23 @@ export function normalizeItinerary(raw: unknown): unknown {
 
   // city
   out.city = (data.city as string) || "未知城市";
+
+  // accommodationCoords — normalize if present
+  const accCoords = data.accommodationCoords || data.hotelCoords || data.startingPoint;
+  if (Array.isArray(accCoords) && accCoords.length >= 2) {
+    let lng = Number(accCoords[0]);
+    let lat = Number(accCoords[1]);
+    if (!isNaN(lng) && !isNaN(lat)) {
+      const v1IsLat = lng >= 18 && lng <= 54;
+      const v2IsLng = lat >= 73 && lat <= 135;
+      const v1IsLng = lng >= 73 && lng <= 135;
+      const v2IsLat = lat >= 18 && lat <= 54;
+      if (v1IsLat && v2IsLng && !(v1IsLng && v2IsLat)) {
+        [lng, lat] = [lat, lng];
+      }
+      out.accommodationCoords = [lng, lat];
+    }
+  }
 
   // days
   const daysRaw = (data.days || data.itinerary || data.plan || []) as unknown;

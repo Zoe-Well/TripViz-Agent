@@ -25,13 +25,34 @@ export function parseAIResponse(raw: string): object | null {
     }
   }
 
-  // Layer 3: 正则匹配最外层 JSON 对象
+  // Layer 3: 正则匹配最外层 JSON 对象（贪婪）
   const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
   if (jsonMatch) {
     try {
       return JSON.parse(jsonMatch[0]);
     } catch {
-      // 全部失败
+      // 继续
+    }
+  }
+
+  // Layer 4: DeepSeek v4 reasoning mode — model outputs thinking text THEN JSON
+  // Find the LAST { and parse from there
+  const lastBrace = cleaned.lastIndexOf("{");
+  if (lastBrace >= 0) {
+    const fromJson = cleaned.slice(lastBrace);
+    // Try progressively shorter substrings (in case of trailing noise)
+    for (let end = fromJson.length; end > lastBrace; end = fromJson.lastIndexOf("}", end - 1) + 1) {
+      try {
+        return JSON.parse(fromJson.slice(0, end));
+      } catch {
+        // keep trying shorter
+      }
+    }
+    // Last resort: try the whole thing from the last {
+    try {
+      return JSON.parse(fromJson);
+    } catch {
+      // all layers exhausted
     }
   }
 

@@ -109,7 +109,10 @@ export function ItineraryList({
                       {stop.reason}
                     </p>
                     <div className="flex gap-3 mt-1.5 text-xs text-gray-400">
+                      <span>🕐 {stop.suggestedTime || stop.visitDuration}</span>
                       <span>🚗 {stop.transportFromPrevious}</span>
+                    </div>
+                    <div className="text-xs text-gray-400 mt-1">
                       <span>💡 {stop.tips}</span>
                     </div>
                   </div>

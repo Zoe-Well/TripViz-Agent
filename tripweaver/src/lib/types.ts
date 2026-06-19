@@ -5,6 +5,7 @@ export type Pace = "relaxed" | "moderate" | "intense";
 export interface UserPreferences {
   city: string;
   days: number;
+  accommodation: string;        // 住宿区域，如"西湖区"、"市中心"
   preferences: Preference[];
   pace: Pace;
 }
@@ -17,6 +18,7 @@ export interface Stop {
   type: StopType;
   coordinates: [number, number]; // [经度, 纬度], GCJ-02
   visitDuration: string;
+  suggestedTime: string;         // 建议停留时段，如"8:30-10:00"
   reason: string;
   transportFromPrevious: string;
   tips: string;
@@ -30,6 +32,7 @@ export interface Day {
 
 export interface Itinerary {
   city: string;
+  accommodationCoords?: [number, number]; // [经度, 纬度], GCJ-02, 住宿坐标
   days: Day[];
   generalAdvice: string;
 }

@@ -12,10 +12,8 @@ import {
 import L from "leaflet";
 import { Itinerary, Stop } from "@/lib/types";
 
-const TILE_URLS = [
-  "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}",
-  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-];
+// GCJ-02 tiles only — no WGS-84 fallback to avoid coordinate mismatch
+const TILE_URL = "https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}";
 
 const DAY_COLORS = [
   "#2563eb", "#dc2626", "#16a34a", "#d97706",
@@ -34,7 +32,6 @@ interface Props {
 }
 
 export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Props) {
-  const [tileIndex, setTileIndex] = useState(0);
   const [mapFailed, setMapFailed] = useState(false);
   // Active stop data for the floating info card
   const [activeStop, setActiveStop] = useState<{
@@ -112,19 +109,12 @@ export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Pr
         zoomControl={true}
       >
         <TileLayer
-          key={tileIndex}
-          attribution={tileIndex === 0 ? "&copy; 高德地图" : "&copy; OSM"}
-          url={TILE_URLS[tileIndex]}
+          attribution="&copy; 高德地图"
+          url={TILE_URL}
           maxZoom={18}
-          subdomains={tileIndex === 0 ? ["1", "2", "3", "4"] : ["a", "b", "c"]}
+          subdomains={["1", "2", "3", "4"]}
           eventHandlers={{
-            tileerror: () => {
-              if (tileIndex < TILE_URLS.length - 1) {
-                setTileIndex((i) => i + 1);
-              } else {
-                setMapFailed(true);
-              }
-            },
+            tileerror: () => setMapFailed(true),
           }}
         />
 
@@ -222,6 +212,44 @@ function DayLayers({
 
   return (
     <>
+      {/* Hotel marker + route to first stop */}
+      {itinerary.accommodationCoords && itinerary.days[0]?.stops[0] && (() => {
+        const hotelPos: [number, number] = [
+          itinerary.accommodationCoords![1],
+          itinerary.accommodationCoords![0],
+        ];
+        const firstStopPos: [number, number] = [
+          itinerary.days[0].stops[0].coordinates[1],
+          itinerary.days[0].stops[0].coordinates[0],
+        ];
+        const hotelIcon = L.divIcon({
+          html: `<div style="
+            background:#f59e0b;color:#fff;
+            width:30px;height:30px;border-radius:8px;
+            display:flex;align-items:center;justify-content:center;
+            font-size:16px;border:2px solid white;
+            box-shadow:0 2px 8px rgba(0,0,0,0.4);
+          ">🏨</div>`,
+          className: "",
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
+        });
+        return (
+          <>
+            <Marker position={hotelPos} icon={hotelIcon} />
+            <Polyline
+              positions={[hotelPos, firstStopPos]}
+              pathOptions={{
+                color: "#f59e0b",
+                weight: 2,
+                opacity: 0.6,
+                dashArray: "6 6",
+              }}
+            />
+          </>
+        );
+      })()}
+
       {itinerary.days.map((day, di) => {
         const coords: [number, number][] = day.stops.map(
           (s) => [s.coordinates[1], s.coordinates[0]] as [number, number]
@@ -319,6 +347,10 @@ function StopInfoCard({
         {/* Detail rows */}
         <div className="border-t border-gray-50 px-4 py-2.5 space-y-1.5">
           <div className="flex items-center gap-2 text-xs text-gray-500">
+            <span className="text-gray-400 w-4 text-center">⏰</span>
+            <span>建议时间：{stop.suggestedTime || "灵活安排"}</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-500">
             <span className="text-gray-400 w-4 text-center">🕐</span>
             <span>游览时长：{stop.visitDuration}</span>
           </div>
@@ -329,6 +361,10 @@ function StopInfoCard({
           <div className="flex items-center gap-2 text-xs text-gray-500">
             <span className="text-gray-400 w-4 text-center">💡</span>
             <span>{stop.tips}</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-gray-300">
+            <span className="text-gray-300 w-4 text-center">⊕</span>
+            <span>[{stop.coordinates[0].toFixed(4)}, {stop.coordinates[1].toFixed(4)}]</span>
           </div>
         </div>
       </div>
