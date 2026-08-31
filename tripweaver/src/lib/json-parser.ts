@@ -35,24 +35,63 @@ export function parseAIResponse(raw: string): object | null {
     }
   }
 
-  // Layer 4: DeepSeek v4 reasoning mode — model outputs thinking text THEN JSON
-  // Find the LAST { and parse from there
-  const lastBrace = cleaned.lastIndexOf("{");
-  if (lastBrace >= 0) {
-    const fromJson = cleaned.slice(lastBrace);
-    // Try progressively shorter substrings (in case of trailing noise)
-    for (let end = fromJson.length; end > lastBrace; end = fromJson.lastIndexOf("}", end - 1) + 1) {
-      try {
-        return JSON.parse(fromJson.slice(0, end));
-      } catch {
-        // keep trying shorter
-      }
-    }
-    // Last resort: try the whole thing from the last {
+  // Layer 4: 推理模型可能先输出思考文本再输出 JSON。
+  // 不能用贪婪正则或"找最后一个 {"——思考里常出现 [113.26, 23.12] 这类括号，
+  // 而最后一个 { 通常是嵌套在内部的子对象。只能从每个 { 起逐字符配平。
+  const balanced = extractBalancedObject(cleaned);
+  if (balanced) {
     try {
-      return JSON.parse(fromJson);
+      return JSON.parse(balanced);
     } catch {
       // all layers exhausted
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 从文本中提取第一个「花括号配平且能解析」的 JSON 对象。
+ * 依次以每个 { 为起点尝试，配平时跳过字符串字面量内的括号和转义字符。
+ * 返回 null 表示没有完整对象（通常意味着输出被截断）。
+ */
+function extractBalancedObject(text: string): string | null {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (inString) {
+        if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+
+      if (ch === "{") {
+        depth++;
+      } else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          const candidate = text.slice(start, i + 1);
+          try {
+            JSON.parse(candidate);
+            return candidate;
+          } catch {
+            break; // 这个起点配平了但内容不合法，换下一个 {
+          }
+        }
+      }
     }
   }
 

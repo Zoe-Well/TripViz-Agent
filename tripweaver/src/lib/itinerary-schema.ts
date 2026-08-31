@@ -65,7 +65,7 @@ function normalizeStop(s: Record<string, unknown>): Record<string, unknown> {
   }
 
   // Fix coordinates: strings → numbers, detect lat/lng swap
-  let coords = out.coordinates;
+  const coords = out.coordinates;
   if (Array.isArray(coords) && coords.length >= 2) {
     let lng = Number(coords[0]);
     let lat = Number(coords[1]);

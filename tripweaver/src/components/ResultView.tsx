@@ -10,10 +10,7 @@ const MapView = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div
-        className="lg:col-span-3 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl flex items-center justify-center"
-        style={{ minHeight: 420 }}
-      >
+      <div className="lg:col-span-3 h-[clamp(420px,72vh,820px)] bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl flex items-center justify-center">
         <div className="text-center">
           <div className="text-4xl mb-2">🗺️</div>
           <p className="text-sm text-gray-400">地图加载中...</p>
@@ -62,7 +59,7 @@ export function ResultView({ itinerary }: Props) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-      <div className="lg:col-span-3" style={{ minHeight: 420 }}>
+      <div className="lg:col-span-3 h-[clamp(420px,72vh,820px)]">
         <MapView
           itinerary={itinerary}
           selectedDay={selectedDay}
@@ -71,7 +68,7 @@ export function ResultView({ itinerary }: Props) {
         />
       </div>
 
-      <div className="lg:col-span-2 max-h-[420px] overflow-y-auto">
+      <div className="lg:col-span-2 h-[clamp(420px,72vh,820px)] overflow-y-auto">
         <ItineraryList
           itinerary={itinerary}
           selectedDay={selectedDay}

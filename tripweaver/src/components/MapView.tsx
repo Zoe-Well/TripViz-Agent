@@ -20,10 +20,6 @@ const DAY_COLORS = [
   "#8b5cf6", "#0891b2", "#be185d",
 ];
 
-const TYPE_ICONS: Record<string, string> = {
-  "景点": "🏛️", "餐饮": "🍽️", "购物": "🛍️", "其他": "📍",
-};
-
 interface Props {
   itinerary: Itinerary;
   selectedDay: number | null;
@@ -33,13 +29,21 @@ interface Props {
 
 export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Props) {
   const [mapFailed, setMapFailed] = useState(false);
-  // Active stop data for the floating info card
-  const [activeStop, setActiveStop] = useState<{
-    stop: Stop;
-    color: string;
-    dayIndex: number;
-    stopIndex: number;
-  } | null>(null);
+
+  // 信息卡内容完全由 focusedStop 推导。原来用 state + useEffect 同步，
+  // 那样会在 effect 里同步调 setState 触发级联渲染（react-hooks/set-state-in-effect 报错），
+  // 而且会和 focusedStop 产生两份可能不一致的真相。
+  const activeStop = useMemo(() => {
+    if (!focusedStop) return null;
+    const stop =
+      itinerary.days[focusedStop.dayIndex]?.stops[focusedStop.stopIndex];
+    if (!stop) return null;
+    return {
+      stop,
+      color: DAY_COLORS[focusedStop.dayIndex % DAY_COLORS.length],
+      stopIndex: focusedStop.stopIndex,
+    };
+  }, [focusedStop, itinerary.days]);
 
   const allCoords: [number, number][] = useMemo(
     () =>
@@ -57,26 +61,6 @@ export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Pr
     [allCoords]
   );
 
-  // Sync focusedStop → activeStop card
-  useEffect(() => {
-    if (focusedStop) {
-      const day = itinerary.days[focusedStop.dayIndex];
-      if (day) {
-        const stop = day.stops[focusedStop.stopIndex];
-        if (stop) {
-          setActiveStop({
-            stop,
-            color: DAY_COLORS[focusedStop.dayIndex % DAY_COLORS.length],
-            dayIndex: focusedStop.dayIndex,
-            stopIndex: focusedStop.stopIndex,
-          });
-        }
-      }
-    } else {
-      setActiveStop(null);
-    }
-  }, [focusedStop, itinerary.days]);
-
   const handleMarkerClick = useCallback(
     (di: number, si: number) => {
       onStopClick?.(di, si);
@@ -84,16 +68,11 @@ export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Pr
     [onStopClick]
   );
 
+  // 关掉卡片就等于取消选中该地点 —— onStopClick 对同一个点是开关语义（见 ResultView）。
+  // 原来这里只清本地 state，focusedStop 仍然是选中的，标记和列表高亮都不会复位。
   const dismissCard = useCallback(() => {
-    setActiveStop(null);
-  }, []);
-
-  // When card dismisses, also clear focusedStop upstream
-  useEffect(() => {
-    if (!activeStop && focusedStop) {
-      // Card was dismissed externally (e.g., map click)
-    }
-  }, [activeStop, focusedStop]);
+    if (focusedStop) onStopClick?.(focusedStop.dayIndex, focusedStop.stopIndex);
+  }, [focusedStop, onStopClick]);
 
   if (mapFailed) {
     return <TextFallback itinerary={itinerary} />;
@@ -105,7 +84,7 @@ export function MapView({ itinerary, selectedDay, focusedStop, onStopClick }: Pr
         center={bounds.getCenter()}
         zoom={12}
         scrollWheelZoom={true}
-        style={{ width: "100%", height: "100%", minHeight: 420 }}
+        style={{ width: "100%", height: "100%", minHeight: 320 }}
         zoomControl={true}
       >
         <TileLayer
@@ -159,7 +138,7 @@ function FitBounds({ bounds }: { bounds: L.LatLngBounds }) {
   const map = useMap();
   useEffect(() => {
     if (bounds.isValid()) {
-      map.fitBounds(bounds.pad(0.15), { animate: true, maxZoom: 14 });
+      map.fitBounds(bounds.pad(0.12), { animate: true, maxZoom: 15 });
     }
   }, [map, bounds]);
   return null;
@@ -225,14 +204,14 @@ function DayLayers({
         const hotelIcon = L.divIcon({
           html: `<div style="
             background:#f59e0b;color:#fff;
-            width:30px;height:30px;border-radius:8px;
+            width:24px;height:24px;border-radius:7px;
             display:flex;align-items:center;justify-content:center;
-            font-size:16px;border:2px solid white;
-            box-shadow:0 2px 8px rgba(0,0,0,0.4);
+            font-size:13px;border:2px solid white;
+            box-shadow:0 1px 4px rgba(0,0,0,0.35);
           ">🏨</div>`,
           className: "",
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
         });
         return (
           <>
@@ -423,11 +402,11 @@ function divIcon(
   opacity: number,
   focused: boolean
 ): L.DivIcon {
-  const size = focused ? 36 : 26;
-  const fontSize = focused ? 14 : 12;
+  const size = focused ? 30 : 22;
+  const fontSize = focused ? 13 : 11;
   const ring = focused
-    ? `box-shadow: 0 0 0 6px ${color}44, 0 2px 8px rgba(0,0,0,0.4);`
-    : "box-shadow: 0 2px 8px rgba(0,0,0,0.4);";
+    ? `box-shadow: 0 0 0 5px ${color}44, 0 2px 6px rgba(0,0,0,0.35);`
+    : "box-shadow: 0 1px 4px rgba(0,0,0,0.35);";
 
   return L.divIcon({
     html: `<div style="

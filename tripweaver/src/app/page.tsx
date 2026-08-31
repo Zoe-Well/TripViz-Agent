@@ -191,6 +191,10 @@ function GeneratingView({
   onError: (msg: string) => void;
 }) {
   const [tokenCount, setTokenCount] = useState(0);
+  // 服务端 progress 事件里的细节文本（如"校正坐标 7/13"）。
+  // 坐标校正要串行请求 Nominatim，可能几十秒没有新 token，
+  // 只靠本地轮播文案会让人以为卡死了。
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
 
   // Rotating status messages — travel planner persona
   const STEP1_MESSAGES = [
@@ -206,6 +210,7 @@ function GeneratingView({
   const STEP3_MESSAGES = [
     "正在为每个地点撰写推荐理由...",
     "正在整理实用贴士和出行建议...",
+    "正在逐个核对地点的真实坐标...",
     "正在生成行程详情...",
   ];
 
@@ -270,6 +275,7 @@ function GeneratingView({
             switch (event) {
               case "progress":
                 onStepChange(data.step as 1 | 2 | 3);
+                setServerMessage((data.message as string) || null);
                 break;
               case "token":
                 setTokenCount((prev) => prev + (data.text as string).length);
@@ -296,11 +302,8 @@ function GeneratingView({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-      {/* Map placeholder */}
-      <div
-        className="lg:col-span-3 rounded-2xl shadow-sm relative overflow-hidden"
-        style={{ minHeight: 380 }}
-      >
+      {/* Map placeholder — 高度与结果页地图一致，避免生成完成时布局跳动 */}
+      <div className="lg:col-span-3 rounded-2xl shadow-sm relative overflow-hidden h-[clamp(420px,72vh,820px)]">
         <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-50">
           <div className="text-center">
             <div className="text-4xl mb-2">🗺️</div>
@@ -344,6 +347,7 @@ function GeneratingView({
                     : step === 2
                     ? "第2步/3：规划路线与交通连接"
                     : "第3步/3：撰写详情与出行贴士"}
+                  {serverMessage ? ` · ${serverMessage}` : ""}
                 </p>
               </div>
             </div>
